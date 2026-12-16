@@ -127,6 +127,14 @@ for the signed quote. (Older layout `<case>/מסמכים` is gone; the only case
   delete, only a partner changes the sharing). Events now have an optional `end` (same day; older ones last an hour), used by the
   grid, the .ics feed and the hidden Outlook sync. `createEvent`/`updateEvent` take `date`/`startTime`/`endTime`/`allDay` and return
   `{ ok, error }`. Verified with Playwright on a test page (drag 13:00-14:30, edit prefill, all-day, click); saving is untested live.
+- Times in the event dialog are two lists, hour and minute every 5 minutes (`TimeSelect`, posts "HH:MM"), NOT `<input type=time>`:
+  the user clicked 30 in the native box and got 23 (right-to-left form). An older off-grid minute stays selectable.
+- **Weekly events** (user's request): `repeat: "weekly"` + optional `repeatUntil` (last day) on the event, set by "🔁 חוזר כל שבוע" in
+  the dialog. Stored once; `occursOn(e, day)` / `nextOccurrence(e, from)` (`src/lib/calendar.ts`) place it on its weekday from its first
+  day. `buildCalendarItems(..., days)` expands it for the week shown (all 7 days, so the weekend note counts it); without `days` (the
+  .ics feed) it stays one VEVENT with `RRULE:FREQ=WEEKLY[;UNTIL=...]`. Today's list (dashboard), the "פגישה היום" alert and the case
+  card's next meetings use the same helpers. Editing or deleting acts on the whole series (said in the dialog); single occurrences can't
+  be skipped. The hidden Outlook sync mirrors only its first date.
 - A partner's event is coloured by its creator: the founder (יעקב) yellow, any other partner (רז) pink (`colorOf` in the calendar
   page, `partnerStyles` in `WeekCalendar`); others keep their type colour. 🔒 marks a private event, 👥 a partners-only one.
 

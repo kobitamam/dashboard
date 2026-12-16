@@ -20,6 +20,8 @@ export type EventDraft = {
   type: string;
   caseId: string;
   visibility: EventVisibility | ""; // "" = not chosen yet (a partner must choose)
+  repeatWeekly: boolean; // the same weekday and time every week
+  repeatUntil: string; // YYYY-MM-DD, "" for no end
 };
 
 export type EventFormOptions = {
@@ -38,7 +40,56 @@ export const newEventDraft = (date: string, startTime = "09:00", endTime = "10:0
   type: "פגישת לקוח",
   caseId: "",
   visibility: "",
+  repeatWeekly: false,
+  repeatUntil: "",
 });
+
+const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+const selectClass =
+  "rounded-xl border border-border bg-background px-2 py-2.5 text-sm outline-none focus:border-brand-cyan";
+
+/**
+ * A time as two lists, hour and minute (every 5 minutes), posted as "HH:MM" under `name`. Used instead of the
+ * browser's own time box, which misread a typed or clicked minute (30 came out as 23) in the right-to-left form.
+ * An optional time (the end) can be left empty.
+ */
+function TimeSelect({ name, label, defaultValue, optional }: { name: string; label: string; defaultValue: string; optional?: boolean }) {
+  const [hour, setHour] = useState(defaultValue.slice(0, 2));
+  const [minute, setMinute] = useState(defaultValue.slice(3, 5) || "00");
+  // A saved time off the 5-minute grid (an older event) stays selectable.
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  return (
+    <div>
+      <span className="mb-1.5 block text-xs font-medium text-muted">{label}</span>
+      <div dir="ltr" className="flex items-center gap-1">
+        <select aria-label={`${label} - שעה`} value={hour} onChange={(e) => setHour(e.target.value)} className={selectClass}>
+          {optional && <option value="">--</option>}
+          {HOURS.map((h) => (
+            <option key={h} value={h}>
+              {h}
+            </option>
+          ))}
+        </select>
+        <span className="text-muted">:</span>
+        <select
+          aria-label={`${label} - דקות`}
+          value={minute}
+          disabled={!hour}
+          onChange={(e) => setMinute(e.target.value)}
+          className={`${selectClass} disabled:opacity-50`}
+        >
+          {minutes.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </div>
+      <input type="hidden" name={name} value={hour ? `${hour}:${minute}` : ""} />
+    </div>
+  );
+}
 
 /** The event form over the page: adds an event, or (with eventId) changes or deletes a saved one. */
 export default function EventDialog({
@@ -54,6 +105,7 @@ export default function EventDialog({
 }) {
   const router = useRouter();
   const [allDay, setAllDay] = useState(draft.allDay);
+  const [repeat, setRepeat] = useState(draft.repeatWeekly);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const types = options.eventTypes.includes(draft.type) ? options.eventTypes : [draft.type, ...options.eventTypes];
@@ -91,6 +143,9 @@ export default function EventDialog({
         className="mt-10 w-full max-w-2xl rounded-2xl border border-border bg-surface p-5 text-right shadow-lg"
       >
         <h2 className="mb-4 text-lg font-bold">{eventId ? "עריכת פגישה" : "פגישה חדשה"}</h2>
+        {eventId && draft.repeatWeekly && (
+          <p className="-mt-2 mb-4 text-xs text-muted">פגישה שחוזרת כל שבוע: שינוי או מחיקה חלים על כל הפגישות בסדרה.</p>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block sm:col-span-2">
             <span className="mb-1.5 block text-xs font-medium text-muted">נושא</span>
@@ -110,15 +165,9 @@ export default function EventDialog({
           </label>
           <div>
             {!allDay && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-muted">משעה</span>
-                  <input className={fieldClass} name="startTime" type="time" step={300} required defaultValue={draft.startTime} />
-                </label>
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-muted">עד שעה</span>
-                  <input className={fieldClass} name="endTime" type="time" step={300} defaultValue={draft.endTime} />
-                </label>
+              <div className="flex flex-wrap gap-4">
+                <TimeSelect name="startTime" label="משעה" defaultValue={draft.startTime} />
+                <TimeSelect name="endTime" label="עד שעה" defaultValue={draft.endTime} optional />
               </div>
             )}
             <label className={`flex items-center gap-2 text-sm text-foreground ${allDay ? "mt-7" : "mt-2"}`}>
@@ -131,6 +180,30 @@ export default function EventDialog({
               />
               יום שלם
             </label>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                name="repeatWeekly"
+                checked={repeat}
+                onChange={(e) => setRepeat(e.target.checked)}
+                className="h-4 w-4 accent-[var(--brand-blue)]"
+              />
+              🔁 חוזר כל שבוע (באותו יום ובאותה שעה)
+            </label>
+            {repeat && (
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+                עד תאריך (לא חובה):
+                <input
+                  name="repeatUntil"
+                  type="date"
+                  defaultValue={draft.repeatUntil}
+                  className="rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-brand-cyan"
+                />
+              </label>
+            )}
           </div>
 
           <label className="block">

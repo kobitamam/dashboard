@@ -25,7 +25,8 @@ import { currentRole, currentUserId, loadCaseTypes, loadDashboardData, requireOw
 import { caseDeadlines } from "@/lib/deadlines";
 import { caseHaystack, matchesQuery } from "@/lib/search";
 import { listOrganizationMembers, type OrganizationMember } from "@/lib/users";
-import { daysUntil, formatDate, formatIsraelFullDate, formatParcel, formatTime, propertyLines } from "@/lib/format";
+import { nextOccurrence, todayInIsraelDay } from "@/lib/calendar";
+import { formatDate, formatIsraelFullDate, formatParcel, formatTime, propertyLines } from "@/lib/format";
 import {
   BETTERMENT_LEVY,
   bettermentStageNames,
@@ -49,6 +50,7 @@ export default async function CasesPage({
   ]);
   if (!result.ok) return <DataUnavailable reason={result.reason} />;
   const isPartner = role === "partner";
+  const todayDay = todayInIsraelDay();
   const nameOf = new Map(members.map((m) => [m.id, m.name]));
   const allCases = result.data.cases;
   // "My cases" is only a filter - everyone can switch back to see all the cases.
@@ -240,12 +242,17 @@ export default async function CasesPage({
                         <p className="mt-1 text-xs text-muted">שכ״ט: {c.feeNote}</p>
                       )}
                       {c.notes && <p className="mt-1 text-xs text-muted">{c.notes}</p>}
+                      {/* The case's next meetings (a weekly one by its next date). */}
                       {result.data.events
-                        .filter((e) => e.caseId === c.id && (daysUntil(e.start) ?? 0) >= 0)
+                        .filter((e) => e.caseId === c.id)
+                        .map((e) => ({ e, next: nextOccurrence(e, todayDay) }))
+                        .filter((x): x is { e: (typeof result.data.events)[number]; next: string } => x.next !== null)
+                        .sort((a, b) => a.next.localeCompare(b.next))
                         .slice(0, 2)
-                        .map((e) => (
+                        .map(({ e, next }) => (
                           <p key={e.id} className="mt-1 text-xs font-medium text-brand-blue">
-                            {e.type}: {formatDate(e.start)} {e.allDay ? "(כל היום)" : formatTime(e.start)}
+                            {e.type}: {formatDate(next)} {e.allDay ? "(כל היום)" : formatTime(e.start)}
+                            {e.repeat ? " · כל שבוע" : ""}
                           </p>
                         ))}
                       {caseDeadlines(c)

@@ -119,6 +119,8 @@ export type EventDoc = Owned & {
   type: EventType;
   caseId?: string | null;
   allDay?: boolean;
+  repeat?: "weekly" | null;
+  repeatUntil?: Date | null;
   createdBy?: string; // user id
   visibility?: EventVisibility;
   // Set while the event is mirrored in the Outlook calendar (see lib/calendar-sync.ts).
@@ -292,6 +294,8 @@ export function toEvent(doc: WithId<EventDoc>): CalendarEvent {
     type: doc.type,
     caseId: doc.caseId ?? null,
     allDay: doc.allDay ?? false,
+    repeat: doc.repeat === "weekly" ? "weekly" : null,
+    repeatUntil: doc.repeat === "weekly" && doc.repeatUntil ? doc.repeatUntil.toISOString() : null,
   };
 }
 

@@ -264,6 +264,8 @@ export type CalendarEvent = {
   type: EventType;
   caseId: string | null; // the case a hearing/meeting belongs to, if any
   allDay: boolean; // a whole-day entry (no time of day)
+  repeat: "weekly" | null; // a weekly event takes place on its weekday every week, from its first day
+  repeatUntil: string | null; // the last day of a weekly event (null = no end)
 };
 
 export type Alert = {

@@ -6,7 +6,8 @@ import { deriveAlerts } from "@/lib/alerts";
 import { feeStageOf, feeTotals } from "@/lib/fees";
 import { caseDeadlines } from "@/lib/deadlines";
 import { getSessionUser, loadDashboardData } from "@/lib/db/queries";
-import { daysUntil, formatDate, formatMoney, formatTime, isSameDay } from "@/lib/format";
+import { occursOn, todayInIsraelDay } from "@/lib/calendar";
+import { daysUntil, formatDate, formatMoney, formatTime } from "@/lib/format";
 import { isInCollection, isWorkDone } from "@/lib/types";
 
 export default async function Dashboard() {
@@ -29,8 +30,9 @@ export default async function Dashboard() {
   const openCases = cases.filter((c) => c.status !== "הושלם");
   const inCollection = openCases.filter(isInCollection);
 
-  const today = new Date();
-  const todayEvents = events.filter((e) => isSameDay(e.start, today));
+  // Today's meetings, weekly ones included (by Israel's day).
+  const todayDay = todayInIsraelDay();
+  const todayEvents = events.filter((e) => occursOn(e, todayDay));
   // Each open case with its nearest deadline (a betterment-levy case may have three).
   // A case whose signed appraisal was sent is finished: it has no deadline left.
   const nextDeadlines = openCases

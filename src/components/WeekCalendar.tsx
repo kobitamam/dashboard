@@ -30,6 +30,8 @@ function draftOf(e: CalendarEvent): EventDraft {
     type: e.type,
     caseId: e.caseId ?? "",
     visibility: e.visibility,
+    repeatWeekly: e.repeat === "weekly",
+    repeatUntil: e.repeatUntil ? e.repeatUntil.slice(0, 10) : "",
   };
 }
 
@@ -70,7 +72,7 @@ const partnerStyles = {
 const itemStyle = (item: CalendarItem) => (item.color ? partnerStyles[item.color] : styleFor(item.kind));
 // Shown before the title of an event not shared with everyone.
 const visibilityMark = (item: CalendarItem) =>
-  item.visibility === "private" ? "🔒 " : item.visibility === "partners" ? "👥 " : "";
+  (item.repeatWeekly ? "🔁 " : "") + (item.visibility === "private" ? "🔒 " : item.visibility === "partners" ? "👥 " : "");
 
 type Placed = { item: CalendarItem; start: number; end: number; lane: number; lanes: number };
 

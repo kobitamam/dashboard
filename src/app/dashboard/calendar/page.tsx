@@ -50,12 +50,13 @@ export default async function CalendarPage({
 
   // Meetings/hearings are stored; case deadlines are derived from the cases, so
   // the calendar can never drift out of sync with them.
-  const items = buildCalendarItems(events, cases, colorOf);
 
   // A week starts on Sunday; Friday and Saturday are shown on request.
   const showWeekend = params.weekend === "1";
   const weekStart = weekStartOf(params.week);
   const days = Array.from({ length: showWeekend ? 7 : 5 }, (_, i) => addDays(weekStart, i));
+  // A weekly event shows on each day of the week (Friday and Saturday too, for the hidden-days note).
+  const items = buildCalendarItems(events, cases, colorOf, Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)));
   const hiddenDays = showWeekend ? [] : [addDays(weekStart, 5), addDays(weekStart, 6)];
   const hiddenCount = items.filter((i) => hiddenDays.includes(i.day)).length;
   const today = todayInIsraelDay();

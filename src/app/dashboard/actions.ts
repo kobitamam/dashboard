@@ -448,7 +448,20 @@ type EventResult = { ok: true } | { ok: false; error: string };
  * The event form's day and times, as the office's wall clock in UTC fields (see the calendar notes):
  * date (YYYY-MM-DD), startTime/endTime (HH:MM) or allDay. The end is optional and must follow the start.
  */
-function eventTimes(form: FormData): { start: Date; end: Date | null; allDay: boolean } | { error: string } {
+type EventTimes = { start: Date; end: Date | null; allDay: boolean; repeat: "weekly" | null; repeatUntil: Date | null };
+
+function eventTimes(form: FormData): EventTimes | { error: string } {
+  const times = eventClock(form);
+  if ("error" in times) return times;
+  // "חוזר כל שבוע": the same weekday and time every week from the event's day, until an optional last day.
+  if (form.get("repeatWeekly") !== "on") return { ...times, repeat: null, repeatUntil: null };
+  const until = text(form, "repeatUntil");
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) return { error: "תאריך הסיום של החזרה לא תקין" };
+  if (until && until < text(form, "date")) return { error: "תאריך הסיום של החזרה צריך להיות אחרי תאריך הפגישה" };
+  return { ...times, repeat: "weekly", repeatUntil: until ? new Date(`${until}T00:00:00Z`) : null };
+}
+
+function eventClock(form: FormData): { start: Date; end: Date | null; allDay: boolean } | { error: string } {
   const day = text(form, "date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: "חסר תאריך" };
   const allDay = form.get("allDay") === "on";
@@ -488,6 +501,7 @@ export async function createEvent(form: FormData): Promise<EventResult> {
     createdBy: userId,
     visibility,
     ...(times.allDay ? { allDay: true } : {}),
+    ...(times.repeat ? { repeat: times.repeat, ...(times.repeatUntil ? { repeatUntil: times.repeatUntil } : {}) } : {}),
     location: text(form, "location"),
     type: await resolveEventType(ownerId, form),
     ...(linkedCase ? { caseId: linkedCaseId } : {}),
@@ -519,6 +533,8 @@ export async function updateEvent(id: string, form: FormData): Promise<EventResu
     start: times.start,
     end: times.end,
     allDay: times.allDay,
+    repeat: times.repeat,
+    repeatUntil: times.repeatUntil,
     location: text(form, "location"),
     type: await resolveEventType(ownerId, form),
     caseId: linkedCase ? linkedCaseId : null,

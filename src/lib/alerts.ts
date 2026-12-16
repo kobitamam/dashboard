@@ -1,5 +1,6 @@
 import { caseDeadlines } from "@/lib/deadlines";
-import { daysUntil, formatIsraelFullDate } from "@/lib/format";
+import { occursOn } from "@/lib/calendar";
+import { daysUntil, formatIsraelFullDate, toIsraelParts } from "@/lib/format";
 import { feeTotals } from "@/lib/fees";
 import { isWorkDone, POST_DATED_CHEQUE, type Alert, type CalendarEvent, type Case } from "@/lib/types";
 
@@ -107,9 +108,9 @@ export function deriveAlerts(
     }
   }
 
+  const todayDay = toIsraelParts(today).date;
   for (const event of events) {
-    const days = daysUntil(event.start, today);
-    if (days === 0) {
+    if (occursOn(event, todayDay)) {
       alerts.push({
         id: `event-today-${event.id}`,
         ...(event.caseId ? { caseId: event.caseId } : {}),

@@ -28,20 +28,50 @@ export type CalendarItem = {
   eventId?: string;
   color?: EventColor; // by who added it; otherwise the kind's colour
   visibility?: EventVisibility;
+  repeatWeekly?: boolean; // one occurrence of a weekly event (or, in the .ics feed, the whole series)
+  repeatUntil?: string | null; // YYYY-MM-DD, the .ics feed's UNTIL
 };
 
+const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+
+/** Whether an event takes place on `day` (YYYY-MM-DD): its own day, or - weekly - its weekday from its first day to its last. */
+export function occursOn(e: Pick<CalendarEvent, "start" | "repeat" | "repeatUntil">, day: string) {
+  const first = e.start.slice(0, 10);
+  if (!e.repeat) return first === day;
+  if (day < first || (e.repeatUntil && day > e.repeatUntil.slice(0, 10))) return false;
+  return weekdayOf(day) === weekdayOf(first);
+}
+
+/** The first day on or after `from` that the event takes place, or null when it has none left. */
+export function nextOccurrence(e: Pick<CalendarEvent, "start" | "repeat" | "repeatUntil">, from: string) {
+  const first = e.start.slice(0, 10);
+  if (!e.repeat) return first >= from ? first : null;
+  const day = first >= from ? first : addDays(from, (7 + weekdayOf(first) - weekdayOf(from)) % 7);
+  return e.repeatUntil && day > e.repeatUntil.slice(0, 10) ? null : day;
+}
+
+/**
+ * The calendar's entries: the events and the cases' deadlines. A weekly event becomes one entry per day of `days`
+ * it falls on (the week shown); without `days` (the .ics feed) it stays one entry that carries its weekly rule.
+ */
 export function buildCalendarItems(
   events: CalendarEvent[],
   cases: Case[],
   colorOf: (createdBy: string | null) => EventColor | undefined = () => undefined,
+  days?: string[],
 ): CalendarItem[] {
   const caseById = new Map(cases.map((c) => [c.id, c]));
+  // Each event on the days it takes place.
+  const placed = events.flatMap((e) => {
+    if (!e.repeat || !days) return [{ e, day: e.start.slice(0, 10), id: `event-${e.id}` }];
+    return days.filter((day) => occursOn(e, day)).map((day) => ({ e, day, id: `event-${e.id}-${day}` }));
+  });
   const items: CalendarItem[] = [
-    ...events.map((e) => {
+    ...placed.map(({ e, day, id }) => {
       const linked = e.caseId ? caseById.get(e.caseId) : undefined;
       return {
-        id: `event-${e.id}`,
-        day: e.start.slice(0, 10),
+        id,
+        day,
         time: e.allDay ? null : e.start.slice(11, 16),
         endTime: e.allDay ? null : (e.end ?? addMinutes(e.start, 60)).slice(11, 16),
         title: e.title,
@@ -52,6 +82,7 @@ export function buildCalendarItems(
         eventId: e.id,
         color: colorOf(e.createdBy),
         visibility: e.visibility,
+        ...(e.repeat ? { repeatWeekly: true, repeatUntil: e.repeatUntil?.slice(0, 10) ?? null } : {}),
       };
     }),
     ...cases
@@ -167,6 +198,11 @@ export function buildIcs(items: CalendarItem[]) {
         `DTSTART;VALUE=DATE:${compactDay(item.day)}`,
         `DTEND;VALUE=DATE:${compactDay(addDays(item.day, 1))}`,
       );
+    }
+    // A weekly event is one entry with a rule (the feed is built without a week, so it is never expanded).
+    if (item.repeatWeekly) {
+      const until = item.repeatUntil ? (item.time ? `${compactDay(item.repeatUntil)}T235959` : compactDay(item.repeatUntil)) : "";
+      lines.push(`RRULE:FREQ=WEEKLY${until ? `;UNTIL=${until}` : ""}`);
     }
     lines.push(`SUMMARY:${escapeText(item.title)}`);
     if (item.detail) lines.push(`DESCRIPTION:${escapeText(item.detail)}`);
